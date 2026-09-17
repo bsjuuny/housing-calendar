@@ -179,7 +179,20 @@ export async function runNotifier(scheduleKey = 'default') {
     const sDate = parseDate(e.startDate);
     return sDate && isSameDay(sDate, today);
   });
-  const todayEvents = todayEventsUnfiltered.filter((e) => matchesRegionFilter(e, regions));
+  // 표시 우선순위: 청약홈(일반) → 청약홈 무순위 → LH.
+  //
+  // MAX_SHOW로 잘려 나가므로 이 순서가 곧 "무엇이 실리는가"를 결정한다. 실측(2026-09-17)
+  // 으로 오늘 접수 시작이 LH 21건 / 청약홈 1건이었는데, 정렬이 없으면 청약홈 건이 뒤로
+  // 밀려 통째로 잘릴 수 있다. 청약홈을 앞세우면 청약홈은 전부 실리고 LH가 남는 자리를
+  // 채운다.
+  //
+  // 키는 fetchAllEvents()의 sourceLabel()이 만들어내는 값과 정확히 같아야 한다.
+  // 목록에 없는 값은 맨 뒤로 보낸다.
+  const SOURCE_PRIORITY = { '청약홈': 0, '청약홈 무순위': 1, 'LH': 2 };
+  const todayEvents = todayEventsUnfiltered
+    .filter((e) => matchesRegionFilter(e, regions))
+    // sort는 안정 정렬이라 같은 소스 안에서는 기존 순서(접수 시작일순)가 유지된다.
+    .sort((a, b) => (SOURCE_PRIORITY[a.source] ?? 9) - (SOURCE_PRIORITY[b.source] ?? 9));
   const filteredOutCount = todayEventsUnfiltered.length - todayEvents.length;
 
   const divider = '─────────────────';
