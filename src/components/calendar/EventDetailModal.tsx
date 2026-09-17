@@ -3,7 +3,7 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ExternalLink, Calendar, MapPin, Building2, Bell, Share2 } from 'lucide-react';
-import { SubscriptionEvent } from '@/lib/types/subscription';
+import { SUBSCRIPTION_TYPE_LABELS, SubscriptionEvent } from '@/lib/types/subscription';
 
 interface EventDetailModalProps {
   event: SubscriptionEvent | null;
@@ -101,7 +101,7 @@ export default function EventDetailModal({ event, onClose }: EventDetailModalPro
                     <span className="text-slate-300 text-xs md:text-sm font-bold">단지 유형</span>
                   </div>
                   <span className="text-white text-xs md:text-sm font-black bg-white/5 px-4 py-1.5 rounded-xl border border-white/5">
-                    {event.type}
+                    {SUBSCRIPTION_TYPE_LABELS[event.type] ?? event.type}
                   </span>
                 </div>
 

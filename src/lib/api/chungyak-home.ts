@@ -9,7 +9,17 @@ const formatDate = (raw: string) => {
     return raw;
 };
 
-const fetchPages = async (endpoint: string, API_KEY: string, pageCount: number): Promise<any[]> => {
+/**
+ * 청약홈 응답 항목. 엔드포인트마다 필드 집합이 달라서(일반 APT는 RCEPT_BGNDE,
+ * 잔여세대는 SUBSCRPT_RCEPT_BGNDE 등) 공통으로 느슨하게 다룬다. 값은 문자열이거나 null이다.
+ */
+type ApplyhomeItem = Record<string, string | null | undefined>;
+
+const fetchPages = async (
+  endpoint: string,
+  API_KEY: string,
+  pageCount: number,
+): Promise<ApplyhomeItem[]> => {
     const fetchPage = async (p: number) => {
         const url = `https://api.odcloud.kr/api/ApplyhomeInfoDetailSvc/v1/${endpoint}?page=${p}&perPage=100&serviceKey=${API_KEY}`;
         const resp = await fetch(url, { signal: AbortSignal.timeout(15000) });
@@ -41,7 +51,7 @@ export async function fetchChungyakHome(): Promise<SubscriptionEvent[]> {
         const remndrItems = await fetchPages('getRemndrLttotPblancDetail', API_KEY, 16);
         console.error(`[HOME] ✅ APT 잔여세대: ${remndrItems.length}건`);
 
-        const aptEvents: SubscriptionEvent[] = aptItems.map((item: any) => ({
+        const aptEvents: SubscriptionEvent[] = aptItems.map((item: ApplyhomeItem) => ({
             id: `home-${item.PBLANC_NO || Math.random()}`,
             title: item.HOUSE_NM || '청약홈 공고',
             source: 'HOME',
@@ -59,15 +69,22 @@ export async function fetchChungyakHome(): Promise<SubscriptionEvent[]> {
             generalSupplyEnd: formatDate(item.GNRL_RNK1_CRSPAREA_ENDDE || ''),
         }));
 
-        const remndrEvents: SubscriptionEvent[] = remndrItems.map((item: any) => {
-            // 잔여세대는 특별/일반 접수일이 별도 필드로 분리됨
+        const remndrEvents: SubscriptionEvent[] = remndrItems.map((item: ApplyhomeItem) => {
+            // 잔여세대는 접수일이 별도 필드로 분리된다. 실측(100건 표본)으로 채워진 비율은
+            // SUBSCRPT_RCEPT_BGNDE 100/100, GNRL_RCEPT_BGNDE 7/100, SPSPLY_RCEPT_BGNDE 4/100 -
+            // 즉 SUBSCRPT_*가 사실상 유일한 실접수일이고 나머지는 보조 정보다.
             const bgnde = item.SPSPLY_RCEPT_BGNDE || item.SUBSCRPT_RCEPT_BGNDE || item.GNRL_RCEPT_BGNDE || '';
             const endde = item.SPSPLY_RCEPT_ENDDE || item.SUBSCRPT_RCEPT_ENDDE || item.GNRL_RCEPT_ENDDE || '';
+            const houseName = item.HOUSE_NM || '청약홈 잔여세대';
             return {
                 id: `home-${item.PBLANC_NO || Math.random()}`,
-                title: item.HOUSE_NM || '청약홈 잔여세대',
+                // 무순위/잔여세대가 일반 APT 청약과 source·type이 모두 같아서 화면에서 전혀
+                // 구분되지 않았다(실측: 배포 데이터 609건이 전부 type='APT'였고, 운영 페이지
+                // HTML에 '무순위'라는 문자열이 0회 등장). 제목에 표기를 붙여 목록·캘린더·검색·
+                // 텔레그램 알림 어디서든 UI 수정 없이 바로 드러나게 한다.
+                title: `〖무순위〗 ${houseName}`,
                 source: 'HOME',
-                type: 'APT',
+                type: 'REMNDR',
                 region: item.HSSPLY_ADRES || '',
                 startDate: formatDate(bgnde),
                 endDate: formatDate(endde),
@@ -75,6 +92,14 @@ export async function fetchChungyakHome(): Promise<SubscriptionEvent[]> {
                 url: item.PBLANC_URL || 'https://www.applyhome.co.kr/',
                 unitCount: parseInt(item.TOT_SUPLY_HSHLDCO || '0', 10) || 0,
                 complexId: item.HOUSE_MANAGE_NO || undefined,
+                // 예전에는 이 네 필드를 아예 넣지 않아서, 상세 화면의 공급 일정 블록이
+                // `specialSupplyStart || generalSupplyStart` 조건에 걸려 무순위 건에서는
+                // 항상 통째로 사라졌다. 값이 있는 건에서는 채워 준다(없으면 ''이 되고
+                // 블록은 지금처럼 숨는다).
+                specialSupplyStart: formatDate(item.SPSPLY_RCEPT_BGNDE || ''),
+                specialSupplyEnd: formatDate(item.SPSPLY_RCEPT_ENDDE || ''),
+                generalSupplyStart: formatDate(item.GNRL_RCEPT_BGNDE || ''),
+                generalSupplyEnd: formatDate(item.GNRL_RCEPT_ENDDE || ''),
             };
         });
 

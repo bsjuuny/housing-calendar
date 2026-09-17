@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ExternalLink, Calendar, MapPin, Building2, Bell, Share2, ArrowLeft } from 'lucide-react';
-import { SubscriptionEvent } from '@/lib/types/subscription';
+import { SUBSCRIPTION_TYPE_LABELS, SubscriptionEvent } from '@/lib/types/subscription';
 import { motion } from 'framer-motion';
 import EligibilityChecklist from './EligibilityChecklist';
 
@@ -154,7 +154,7 @@ export default function EventDetailContent({ event }: EventDetailContentProps) {
                   <span className="text-slate-300 font-bold">공급 유형</span>
                 </div>
                 <span className="text-white font-black bg-white/5 px-6 py-2 rounded-xl border border-white/5">
-                  {event.type}
+                  {SUBSCRIPTION_TYPE_LABELS[event.type] ?? event.type}
                 </span>
               </div>
 

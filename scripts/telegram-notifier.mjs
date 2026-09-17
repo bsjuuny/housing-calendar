@@ -2,8 +2,12 @@ import fs from 'fs';
 import path from 'path';
 import cron from 'node-cron';
 import { isSameDay } from 'date-fns';
-import axios from 'axios';
+import { config as loadEnv } from 'dotenv';
 import { sendNotification } from '../../antigravity-bot/scripts/notify.mjs';
+
+// 앱 수집기(src/lib/api)는 process.env에서 키를 읽으므로, 이 스크립트를 단독 실행할 때도
+// .env.local이 먼저 올라와 있어야 한다. 아래 동적 import보다 반드시 앞에 있어야 한다.
+loadEnv({ path: path.resolve(process.cwd(), '.env.local') });
 
 // ── 단일 인스턴스 보장 (PID 파일 락) ──────────────────────────
 const PID_FILE = path.resolve(process.cwd(), 'data/notifier.pid');
@@ -88,19 +92,6 @@ function markSentToday(scheduleKey) {
   } catch (e) { console.error('[SentLog] 기록 실패:', e.message); }
 }
 
-function getEnv() {
-  const envPath = path.resolve(process.cwd(), '.env.local');
-  if (!fs.existsSync(envPath)) return {};
-  const envContent = fs.readFileSync(envPath, 'utf-8');
-  const env = {};
-  envContent.split('\n').forEach(line => {
-    const [key, ...value] = line.split('=');
-    if (key && value.length > 0) env[key.trim()] = value.join('=').trim();
-  });
-  return env;
-}
-const env = getEnv();
-
 function parseDate(dateStr) {
   if (!dateStr) return null;
   const clean = dateStr.replace(/[^0-9]/g, '');
@@ -123,44 +114,36 @@ async function sendTelegram(message) {
   }
 }
 
-async function fetchChungyakHome() {
-  const API_KEY = env['CHUNGYAK_HOME_API_KEY'] || env['NEXT_PUBLIC_PUBLIC_DATA_KEY'];
-  if (!API_KEY) return [];
-  try {
-    const url = `https://api.odcloud.kr/api/ApplyhomeInfoDetailSvc/v1/getAPTLttotPblancDetail?page=1&perPage=100&serviceKey=${API_KEY}`;
-    const res = await axios.get(url, { timeout: 20000 });
-    return (res.data.data || []).map(item => ({
-      id: `HOME-${item.PBLANC_NO}`,
-      title: item.HOUSE_NM,
-      startDate: item.RCEPT_BGNDE,
-      endDate: item.RCEPT_ENDDE,
-      region: item.HSSPLY_ADRES,
-      source: '청약홈'
-    }));
-  } catch (e) {
-    console.error('[ChungyakHome] 조회 실패:', e.message);
-    return [];
-  }
-}
+/**
+ * 수집은 앱 코드(src/lib/api)를 그대로 재사용한다.
+ *
+ * 예전에는 이 파일이 같은 수집 로직을 따로 구현해 두었고, 그 사본이 낡아서 조용히 썩었다:
+ * LH는 폐기된 엔드포인트(lhLeaseNoticeInfo/getLeaseNoticeInfo)를 호출해 항상 HTTP 400
+ * NO_OPENAPI_SERVICE_ERROR를 받고 0건을 돌려줬고(=알림에 LH가 영구 누락), 청약홈은 일반
+ * APT 1페이지(100/2875건)만 보고 무순위·잔여세대 엔드포인트는 아예 호출하지 않았다.
+ * 사본을 두지 않는 것이 유일한 재발 방지책이다.
+ *
+ * .ts를 동적 import하므로 이 스크립트는 tsx로 실행해야 한다(scripts/notify-run.mjs).
+ * generate-ics.mjs가 이미 같은 방식을 쓴다.
+ */
+async function fetchAllEvents() {
+  const { getAllSubscriptions } = await import('../src/lib/api/index.ts');
+  const events = await getAllSubscriptions();
 
-async function fetchLH() {
-  const API_KEY = env['LH_API_KEY'] || env['NEXT_PUBLIC_PUBLIC_DATA_KEY'];
-  if (!API_KEY) return [];
-  try {
-    const url = `https://apis.data.go.kr/B552555/lhLeaseNoticeInfo/getLeaseNoticeInfo?serviceKey=${API_KEY}&PG_SZ=100&PAGE=1&_type=json`;
-    const res = await axios.get(url, { timeout: 20000 });
-    const items = res.data.dsList || [];
-    return items.map((item, i) => ({
-      id: `LH-${item.PAN_ID || i}`,
-      title: item.PAN_NM,
-      startDate: item.PAN_NT_ST_DT,
-      region: item.CNP_NM || '전국',
-      source: 'LH'
-    }));
-  } catch (e) {
-    console.error('[LH] 조회 실패:', e.message);
-    return [];
-  }
+  // 알림 문구는 'HOME'/'LH' 같은 내부 코드값 대신 사람이 읽는 이름을 쓴다.
+  const sourceLabel = (event) => {
+    if (event.source === 'LH') return 'LH';
+    return event.type === 'REMNDR' ? '청약홈 무순위' : '청약홈';
+  };
+
+  return events.map((event) => ({
+    id: event.id,
+    title: event.title,
+    startDate: event.startDate,
+    endDate: event.endDate,
+    region: event.region,
+    source: sourceLabel(event),
+  }));
 }
 
 const DAY_KO = ['일', '월', '화', '수', '목', '금', '토'];
@@ -188,8 +171,7 @@ export async function runNotifier(scheduleKey = 'default') {
     return;
   }
   console.log(`[${new Date().toLocaleString('ko-KR')}] 🏠 청약 알림 태스크 시동...`);
-  const [home, lh] = await Promise.all([fetchChungyakHome(), fetchLH()]);
-  const allEvents = [...home, ...lh];
+  const allEvents = await fetchAllEvents();
   const today = new Date();
 
   const { regions } = loadPreferences();
@@ -213,7 +195,7 @@ export async function runNotifier(scheduleKey = 'default') {
       regions.length > 0 && filteredOutCount > 0
         ? `💡 오늘 새 청약이 ${filteredOutCount}건 있지만, 관심 지역 조건에 맞는 공고는 없습니다.`
         : '💡 오늘 새로 시작되는 청약 일정이 없습니다.';
-    message += `\n${divider}\n${noneMessage}\n${divider}\n\n📎 [전체 일정 달력 보기](https://bsjuu.github.io/housingcalendar/)`;
+    message += `\n${divider}\n${noneMessage}\n${divider}\n\n📎 [전체 일정 달력 보기](https://bsjuuny2026.mycafe24.com/housingcalendar/)`;
   } else {
     const showEvents = todayEvents.slice(0, MAX_SHOW);
     const remaining = todayEvents.length - showEvents.length;
@@ -229,7 +211,7 @@ export async function runNotifier(scheduleKey = 'default') {
     if (remaining > 0) {
       message += `\n📋 외 *${remaining}건* 더 있습니다.\n`;
     }
-    message += `\n📎 [전체 일정 달력 보기](https://bsjuu.github.io/housingcalendar/)`;
+    message += `\n📎 [전체 일정 달력 보기](https://bsjuuny2026.mycafe24.com/housingcalendar/)`;
   }
   markSentToday(scheduleKey); // 전송 직전 마킹 (세션을 먼저 물고 들어감)
   await sendTelegram(message);

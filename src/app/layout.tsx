@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Metropolitan Housing Calendar",
-  description: "Experience the premium housing subscription calendar",
+  title: "주택 청약 캘린더",
+  description: "청약홈과 LH 공고를 한눈에 보는 주택 청약 일정표",
 };
 
 export default function RootLayout({
@@ -24,16 +24,12 @@ export default function RootLayout({
 }>) {
   return (
     <html
-      lang="en"
+      lang="ko"
       className={`${geistSans.variable} ${geistMono.variable} antialiased`}
     >
-      <body className="min-h-full bg-mesh text-foreground">
-        {/* Unified Shell Container - Optimized for edge-to-edge mobile experience */}
-        <main className="pt-[env(safe-area-inset-top,7rem)] md:pt-16 relative min-h-screen pb-10 overflow-x-clip">
-          {/* Shared Decorative Background Orbs */}
-          <div className="max-w-6xl mx-auto relative z-10 w-full mt-10 md:mt-0">
-            {children}
-          </div>
+      <body className="min-h-full bg-page text-foreground">
+        <main className="relative min-h-screen overflow-x-clip">
+          {children}
         </main>
       </body>
     </html>

@@ -45,6 +45,22 @@ export async function getAllSubscriptions(): Promise<SubscriptionEvent[]> {
     // 2026년 이후 데이터만 필터링 (빌드 및 런타임 최적화)
     const currentYear = new Date().getFullYear(); // 2026
     const targetYearStr = `${currentYear}-01-01`;
+
+    // startDate가 ''이면 `'' >= '2026-01-01'`이 false라 아래 필터에서 조용히 사라진다.
+    // 수집 쪽 필드명이 틀렸을 때 증상이 "데이터가 안 나온다"로만 보여서 원인을 찾기
+    // 어려웠으므로(실제로 LH가 이 경로로 36%를 잃고 있었다) 건수를 소스별로 남긴다.
+    const missingDate = deduped.filter(e => !e.startDate);
+    if (missingDate.length > 0) {
+      const bySource = missingDate.reduce<Record<string, number>>((acc, e) => {
+        acc[e.source] = (acc[e.source] || 0) + 1;
+        return acc;
+      }, {});
+      console.warn(
+        `[DATA AUDIT] startDate가 비어 연도 필터에서 제외된 ${missingDate.length}건:`,
+        JSON.stringify(bySource),
+      );
+    }
+
     const filtered = deduped.filter(e => e.id && (e.startDate >= targetYearStr)).sort((a, b) => a.startDate.localeCompare(b.startDate));
 
     console.log(`[DATA AUDIT] Filtered 2026+ Total: ${filtered.length} items (Excluded ${deduped.length - filtered.length} legacy items)`);
