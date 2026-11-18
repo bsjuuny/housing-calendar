@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "npm run generate:ics && next build",
+    "build": "npm run generate:ics && next build && node scripts/generate-sitemap.mjs",
     "start": "next start",
     "lint": "eslint",
     "generate:ics": "tsx scripts/generate-ics.mjs"
