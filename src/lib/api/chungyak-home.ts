@@ -37,7 +37,7 @@ const fetchPages = async (
 export async function fetchChungyakHome(): Promise<SubscriptionEvent[]> {
     // 공공데이터 키는 서버(빌드) 전용 이름 PUBLIC_DATA_KEY 로 읽는다. NEXT_PUBLIC_ 이름은 클라이언트 번들에
     // 들어갈 수 있어 쓰지 않을 예정 — 마지막 정리 단계 전까지만 예비로 남긴다(2026-09-30).
-    const API_KEY = process.env.CHUNGYAK_HOME_API_KEY || process.env.PUBLIC_DATA_KEY || process.env.NEXT_PUBLIC_PUBLIC_DATA_KEY;
+    const API_KEY = process.env.CHUNGYAK_HOME_API_KEY || process.env.PUBLIC_DATA_KEY;
 
     if (!API_KEY) {
         console.warn('[HOME] Missing API_KEY');

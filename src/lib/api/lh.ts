@@ -68,7 +68,7 @@ function extractItems(data: unknown): LhNoticeItem[] {
 export async function fetchLH(): Promise<SubscriptionEvent[]> {
   // 공공데이터 키는 서버(빌드) 전용 이름 PUBLIC_DATA_KEY 로 읽는다. NEXT_PUBLIC_ 이름은 클라이언트 번들에
   // 들어갈 수 있어 쓰지 않을 예정 — 마지막 정리 단계 전까지만 예비로 남긴다(2026-09-30).
-  const LH_API_KEY = process.env.LH_API_KEY || process.env.PUBLIC_DATA_KEY || process.env.NEXT_PUBLIC_PUBLIC_DATA_KEY;
+  const LH_API_KEY = process.env.LH_API_KEY || process.env.PUBLIC_DATA_KEY;
   if (!LH_API_KEY) {
     console.warn('[LH] Missing LH_API_KEY');
     return [];

@@ -43,6 +43,9 @@ export default function RootLayout({
       <body className="min-h-full bg-page text-foreground">
         <main className="relative min-h-screen overflow-x-clip">
           {children}
+          <footer className="py-6 text-center text-xs opacity-60">
+            <a href="/privacy.html" className="underline">개인정보 처리방침</a>
+          </footer>
         </main>
       </body>
     </html>
