@@ -9,7 +9,7 @@ import { fetchLH } from '../src/lib/api/lh';
 async function runTest() {
     console.log('--- API Connectivity Test Start ---');
     console.log('ENV KEYS CHECK:');
-    console.log('NEXT_PUBLIC_PUBLIC_DATA_KEY:', process.env.NEXT_PUBLIC_PUBLIC_DATA_KEY ? 'EXISTS' : 'MISSING');
+    console.log('PUBLIC_DATA_KEY:', process.env.PUBLIC_DATA_KEY ? 'EXISTS' : 'MISSING');
     console.log('LH_API_KEY:', process.env.LH_API_KEY ? 'EXISTS' : 'MISSING');
 
     console.log('\nFetching Data...');
@@ -24,8 +24,8 @@ async function runTest() {
             console.log(`\n[${task.name}] Requesting...`);
             const res = await task.fn();
             console.log(`[${task.name}] Result: ${res.length} items`);
-        } catch (err: any) {
-            console.error(`[${task.name}] FATAL ERROR:`, err.message);
+        } catch (err: unknown) {
+            console.error(`[${task.name}] FATAL ERROR:`, err instanceof Error ? err.message : String(err));
         }
     }
 }
