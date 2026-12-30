@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import { getAllSubscriptions } from '@/lib/api';
 import { SubscriptionEvent, SUBSCRIPTION_TYPE_LABELS } from '@/lib/types/subscription';
 import EventDetailContent from '@/components/calendar/EventDetailContent';
+import { isWithinRetention, retentionCutoff } from '@/lib/retention';
 
 const EVENTS_CACHE_PATH = path.join(process.cwd(), '.next-build-cache', 'events.json');
 
@@ -21,17 +22,17 @@ export async function generateStaticParams() {
   fs.mkdirSync(path.dirname(EVENTS_CACHE_PATH), { recursive: true });
   fs.writeFileSync(EVENTS_CACHE_PATH, JSON.stringify(events), 'utf-8');
 
-  // 2026년 이후 데이터만 생성하도록 필터링 (빌드 시간 단축 및 최신 데이터 집중)
-  const currentYear = new Date().getFullYear(); // 2026
-  const targetYearStr = `${currentYear}-01-01`;
+  // 수집 단계와 같은 기준(최근 12개월 안에 걸친 일정)으로 상세 페이지를 만든다.
+  // 여기만 달력 연도로 자르면 1월 1일에 진행 중 일정의 상세 페이지가 없어져 링크가 404 가 된다.
+  const cutoff = retentionCutoff();
 
   const params = events
-    .filter(event => event.id && (event.startDate >= targetYearStr))
+    .filter(event => isWithinRetention(event, cutoff))
     .map((event) => ({
       id: toSlug(event.id),
     }));
 
-  console.error(`!!!! [BUILD SUCCESS] Generating ${params.length} static event pages (Filtered to 2026+).`);
+  console.error(`!!!! [BUILD SUCCESS] Generating ${params.length} static event pages (ends on/after ${cutoff}).`);
   return params;
 }
 
